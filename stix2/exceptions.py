@@ -27,6 +27,18 @@ class InvalidValueError(ObjectConfigurationError):
         return msg.format(self)
 
 
+class InvalidMarkingDefinitionError(InvalidValueError, ValueError):
+    """
+    A marking definition's ``definition_type`` is not a known marking type, or
+    its ``definition`` is not a dictionary or a JSON object. Also a
+    ``ValueError``, for code that caught these errors before they became
+    ``STIXError``; the message is the reason alone, as it was then.
+    """
+
+    def __str__(self):
+        return self.reason
+
+
 class PropertyPresenceError(ObjectConfigurationError):
     """
     Represents an invalid combination of properties on a STIX object.  This
@@ -260,6 +272,15 @@ class ParseError(STIXError):
 
     def __init__(self, msg):
         super(ParseError, self).__init__(msg)
+
+
+class InvalidJSONError(ParseError, ValueError):
+    """
+    Text or a file-like object given to ``parse()`` is not valid JSON, or is
+    not a JSON object. Also a ``ValueError``, for code that caught these
+    errors before they became ``STIXError``.
+    """
+    pass
 
 
 class CustomContentError(STIXError):

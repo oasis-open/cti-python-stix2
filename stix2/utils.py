@@ -11,6 +11,8 @@ import pytz
 import stix2.registry as mappings
 import stix2.version
 
+from .exceptions import ParseError
+
 # Sentinel value for properties that should be set to the current time.
 # We can't use the standard 'default' approach, since if there are multiple
 # timestamps in a single object, the timestamps will vary by a few microseconds.
@@ -322,9 +324,18 @@ def detect_spec_version(stix_dict):
     :param stix_dict: A dict with some STIX content.  Must at least have a
         "type" property.
     :return: A STIX version in "X.Y" format
+    :raises ParseError: If no spec version can be detected because "type" or
+        "spec_version" is a list or other unhashable value, or a bundle's
+        "objects" is not a list of objects each with a "type" property and,
+        if any, a string "spec_version".
     """
 
     obj_type = stix_dict["type"]
+    if not isinstance(obj_type, collections.abc.Hashable):
+        raise ParseError(
+            "Can't detect the spec version of an object whose 'type' "
+            "property is a list or other unhashable value: %s" % str(stix_dict),
+        )
 
     if 'spec_version' in stix_dict:
         # For STIX 2.0, applies to bundles only.  Presence in a bundle implies
@@ -336,6 +347,12 @@ def detect_spec_version(stix_dict):
             v = "2.0"
         else:
             v = stix_dict['spec_version']
+            if not isinstance(v, collections.abc.Hashable):
+                raise ParseError(
+                    "Can't detect the spec version of an object whose "
+                    "'spec_version' property is a list or other unhashable "
+                    "value: %s" % str(stix_dict),
+                )
     elif "id" not in stix_dict:
         # Only 2.0 SCOs don't have ID properties
         v = "2.0"
@@ -343,12 +360,26 @@ def detect_spec_version(stix_dict):
         # Bundle without a spec_version property: must be 2.1.  But to
         # future-proof, use max version over all contained SCOs, with 2.1
         # minimum.
-        v = max(
-            "2.1",
-            max(
-                detect_spec_version(obj) for obj in stix_dict["objects"]
-            ),
-        )
+        objects = stix_dict.get("objects", [])
+        if not isinstance(objects, (list, tuple)):
+            raise ParseError(
+                "Can't detect the spec version of a bundle whose 'objects' "
+                "property is not a list: %s" % str(objects),
+            )
+        v = "2.1"
+        for obj in objects:
+            if not isinstance(obj, collections.abc.Mapping) or "type" not in obj:
+                raise ParseError(
+                    "Can't detect the spec version of a bundle containing an "
+                    "item that is not an object with a 'type' property: %s" % str(obj),
+                )
+            obj_version = detect_spec_version(obj)
+            if not isinstance(obj_version, str):
+                raise ParseError(
+                    "Can't detect the spec version of a bundle containing an "
+                    "object whose 'spec_version' property is not a string: %s" % str(obj),
+                )
+            v = max(v, obj_version)
     elif obj_type in mappings.STIX2_OBJ_MAPS["2.1"]["observables"]:
         # Non-bundle object with an ID and without spec_version.  Could be a
         # 2.1 SCO or 2.0 SDO/SRO/marking.  Check for 2.1 SCO...

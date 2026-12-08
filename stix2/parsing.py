@@ -1,9 +1,11 @@
 """STIX2 Core parsing methods."""
 
+import collections.abc
 import copy
+import json
 
 from . import registry
-from .exceptions import ParseError
+from .exceptions import InvalidJSONError, ParseError
 from .utils import _get_dict, detect_spec_version
 
 
@@ -34,7 +36,13 @@ def parse(data, allow_custom=False, interoperability=False, version=None):
 
     """
     # convert STIX object to dict, if not already
-    obj = _get_dict(data)
+    try:
+        obj = _get_dict(data)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise InvalidJSONError("Can't parse content that is not valid JSON: %s" % exc) from exc
+
+    if not isinstance(obj, dict):
+        raise InvalidJSONError("Can't parse JSON content that is not an object: %r" % (obj,))
 
     # convert dict to full python-stix2 obj
     obj = dict_to_stix2(obj, allow_custom, interoperability, version)
@@ -74,10 +82,13 @@ def dict_to_stix2(stix_dict, allow_custom=False, interoperability=False, version
     if 'type' not in stix_dict:
         raise ParseError("Can't parse object with no 'type' property: %s" % str(stix_dict))
 
+    obj_type = stix_dict["type"]
+    if not isinstance(obj_type, collections.abc.Hashable):
+        raise ParseError("Can't parse object whose 'type' property is a list or other unhashable value: %s" % str(stix_dict))
+
     if not version:
         version = detect_spec_version(stix_dict)
 
-    obj_type = stix_dict["type"]
     obj_class = registry.class_for_type(obj_type, version, "objects") \
         or registry.class_for_type(obj_type, version, "observables")
 
@@ -86,14 +97,21 @@ def dict_to_stix2(stix_dict, allow_custom=False, interoperability=False, version
             # flag allows for unknown custom objects too, but will not
             # be parsed into STIX object, returned as is
             return stix_dict
-        for key_id, ext_def in stix_dict.get('extensions', {}).items():
-            if (
-                key_id.startswith('extension-definition--') and
-                'property-extension' not in ext_def.get('extension_type', '')
-            ):
-                # prevents ParseError for unregistered objects when
-                # allow_custom=False and the extension defines a new object
-                return stix_dict
+        extensions = stix_dict.get('extensions')
+        if isinstance(extensions, collections.abc.Mapping):
+            for key_id, ext_def in extensions.items():
+                # An invalid extension can't define a new object
+                if not isinstance(ext_def, collections.abc.Mapping):
+                    continue
+                ext_type = ext_def.get('extension_type', '')
+                if (
+                    key_id.startswith('extension-definition--') and
+                    isinstance(ext_type, str) and
+                    'property-extension' not in ext_type
+                ):
+                    # prevents ParseError for unregistered objects when
+                    # allow_custom=False and the extension defines a new object
+                    return stix_dict
         raise ParseError("Can't parse unknown object type '%s'! For custom types, use the CustomObject decorator." % obj_type)
 
     return obj_class(allow_custom=allow_custom, interoperability=interoperability, **stix_dict)
