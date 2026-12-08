@@ -266,7 +266,15 @@ class Indicator(_DomainObject):
             except AttributeError:
                 pat_ver = '2.1'
 
-            errors = run_validator(self.get('pattern'), pat_ver)
+            # The validator can crash on a pattern it should reject
+            # (stix2-patterns 2.1.2 raises UnboundLocalError for ""), so
+            # report any exception it raises as an invalid pattern.
+            try:
+                errors = run_validator(self.get('pattern'), pat_ver)
+            except Exception as exc:
+                raise InvalidValueError(
+                    self.__class__, 'pattern', reason=str(exc),
+                ) from exc
             if errors:
                 raise InvalidValueError(self.__class__, 'pattern', str(errors[0]))
 

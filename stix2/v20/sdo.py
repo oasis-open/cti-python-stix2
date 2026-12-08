@@ -144,7 +144,15 @@ class Indicator(_DomainObject):
     ])
 
     def _check_object_constraints(self):
-        errors = run_validator(self.get('pattern'), '2.0')
+        # The validator can crash on a pattern it should reject (stix2-patterns
+        # 2.1.2 raises UnboundLocalError for ""), so report any exception it
+        # raises as an invalid pattern.
+        try:
+            errors = run_validator(self.get('pattern'), '2.0')
+        except Exception as exc:
+            raise InvalidValueError(
+                self.__class__, 'pattern', reason=str(exc),
+            ) from exc
         if errors:
             raise InvalidValueError(self.__class__, 'pattern', str(errors[0]))
 
