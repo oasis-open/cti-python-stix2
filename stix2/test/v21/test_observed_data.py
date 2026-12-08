@@ -182,6 +182,24 @@ def test_observed_data_object_constraint():
         )
 
 
+def test_parse_observed_data_last_observed_before_first_observed_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "observed-data",
+            "spec_version": "2.1",
+            "id": OBSERVED_DATA_ID,
+            "created": "2016-04-06T19:58:16Z",
+            "modified": "2016-04-06T19:58:16Z",
+            "first_observed": "2015-12-21T19:00:00Z",
+            "last_observed": "2015-12-21T18:59:59Z",
+            "number_observed": 50,
+            "object_refs": ["file--758bf2c0-a6f1-56d1-872e-6b727467739a"],
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
 def test_observed_data_example_with_bad_refs():
     with pytest.raises(stix2.exceptions.InvalidValueError) as excinfo:
         stix2.v21.ObservedData(
@@ -1184,6 +1202,61 @@ def test_incorrect_socket_options():
             options={"SO_RCVTIMEO": '100'},
         )
     assert "Options value must be an integer" == str(excinfo.value)
+
+
+def test_socket_ext_options_key_without_accepted_prefix_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.v21.SocketExt(
+            address_family="AF_INET",
+            options={"RCVTIMEO": 100},
+        )
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+def test_socket_ext_options_value_not_integer_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.v21.SocketExt(
+            address_family="AF_INET",
+            options={"SO_RCVTIMEO": "100"},
+        )
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+def test_parse_network_traffic_end_with_is_active_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "network-traffic",
+            "spec_version": "2.1",
+            "id": "network-traffic--09ca55c3-97e5-5966-bad0-1d41d557ae13",
+            "src_ref": "ipv4-addr--29a591d9-533a-5ecd-a5a1-cadee4411e88",
+            "protocols": ["tcp"],
+            "end": "2016-04-06T20:03:48Z",
+            "is_active": True,
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+def test_parse_network_traffic_end_before_start_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "network-traffic",
+            "spec_version": "2.1",
+            "id": "network-traffic--09ca55c3-97e5-5966-bad0-1d41d557ae13",
+            "src_ref": "ipv4-addr--29a591d9-533a-5ecd-a5a1-cadee4411e88",
+            "protocols": ["tcp"],
+            "start": "2016-04-06T20:03:48Z",
+            "end": "2016-04-06T20:03:47Z",
+            "is_active": False,
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
 
 
 def test_network_traffic_tcp_example():

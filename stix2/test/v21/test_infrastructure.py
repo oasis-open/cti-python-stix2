@@ -150,3 +150,20 @@ def test_infrastructure_invalid_last_before_first():
         stix2.v21.Infrastructure(first_seen="2017-01-01T12:34:56.000Z", last_seen="2017-01-01T12:33:56.000Z", **INFRASTRUCTURE_KWARGS)
 
     assert "'last_seen' must be greater than or equal to 'first_seen'" in str(excinfo.value)
+
+
+def test_parse_infrastructure_last_seen_before_first_seen_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "infrastructure",
+            "spec_version": "2.1",
+            "id": INFRASTRUCTURE_ID,
+            "created": "2017-01-01T12:34:56Z",
+            "modified": "2017-01-01T12:34:56Z",
+            "name": "Poison Ivy C2",
+            "first_seen": "2017-01-01T12:34:56Z",
+            "last_seen": "2017-01-01T12:33:56Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)

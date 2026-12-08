@@ -169,3 +169,40 @@ def test_marking_definition_missing_definition_type():
     }
     with pytest.raises(exceptions.InvalidValueError):
         parse(my_favorite_marking)
+
+
+STATEMENT_MARKING_DICT = {
+    "type": "marking-definition",
+    "spec_version": "2.1",
+    "id": "marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da",
+    "created": "2017-01-20T00:00:00.000Z",
+    "definition_type": "statement",
+    "definition": {"statement": "Copyright 2016, Example Corp"},
+}
+
+
+@pytest.mark.parametrize("definition_type", ["x-unknown", None, 1, ["statement"], {"statement": 1}])
+def test_parse_marking_unknown_definition_type_raises_invalid_marking_definition_error(definition_type):
+    with pytest.raises(exceptions.InvalidMarkingDefinitionError) as excinfo:
+        parse({**STATEMENT_MARKING_DICT, "definition_type": definition_type})
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+    assert excinfo.value.prop_name == "definition_type"
+    assert str(excinfo.value) == "definition_type must be a valid marking type"
+
+
+@pytest.mark.parametrize("definition", [None, 1, "", "x", "[1]", "42", '"x"', ["x"]])
+def test_parse_marking_definition_not_object_raises_invalid_marking_definition_error(definition):
+    with pytest.raises(exceptions.InvalidMarkingDefinitionError) as excinfo:
+        parse({**STATEMENT_MARKING_DICT, "definition": definition})
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+    assert excinfo.value.prop_name == "definition"
+
+
+def test_parse_marking_definition_json_object_text():
+    marking = parse({**STATEMENT_MARKING_DICT, "definition": '{"statement": "Copyright 2016, Example Corp"}'})
+
+    assert marking.definition.statement == "Copyright 2016, Example Corp"

@@ -78,4 +78,21 @@ def test_parse_intrusion_set(data):
     assert intset.description == "Incidents usually feature a shared TTP of a bobcat being released..."
     assert intset.name == "Bobcat Breakin"
 
+
+def test_parse_intrusion_set_last_seen_before_first_seen_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "intrusion-set",
+            "spec_version": "2.1",
+            "id": INTRUSION_SET_ID,
+            "created": "2016-04-06T20:03:48Z",
+            "modified": "2016-04-06T20:03:48Z",
+            "name": "Bobcat Breakin",
+            "first_seen": "2016-04-06T20:03:48Z",
+            "last_seen": "2016-04-06T20:03:47Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
 # TODO: Add other examples

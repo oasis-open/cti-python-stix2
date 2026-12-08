@@ -206,3 +206,22 @@ def test_parse_relationship_with_wrong_start_and_stop_time(data):
         stix2.parse(data)
 
     assert str(excinfo.value) == "{id} 'stop_time' must be later than 'start_time'".format(**data)
+
+
+def test_parse_relationship_stop_time_not_after_start_time_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "relationship",
+            "spec_version": "2.1",
+            "id": RELATIONSHIP_ID,
+            "created": "2016-04-06T20:06:37Z",
+            "modified": "2016-04-06T20:06:37Z",
+            "relationship_type": "indicates",
+            "source_ref": INDICATOR_ID,
+            "target_ref": MALWARE_ID,
+            "start_time": "2016-04-06T20:06:37Z",
+            "stop_time": "2016-04-06T20:06:37Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)

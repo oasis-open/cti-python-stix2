@@ -4,7 +4,9 @@ from collections import OrderedDict
 
 from . import _Extension
 from ..custom import _custom_extension_builder, _custom_marking_builder
-from ..exceptions import InvalidValueError, PropertyPresenceError
+from ..exceptions import (
+    InvalidMarkingDefinitionError, InvalidValueError, PropertyPresenceError,
+)
 from ..markings import _MarkingsMixin
 from ..markings.utils import check_tlp_marking
 from ..properties import (
@@ -217,11 +219,22 @@ class MarkingDefinition(_STIXBase21, _MarkingsMixin):
             # Create correct marking type object
             try:
                 marking_type = OBJ_MAP_MARKING[kwargs['definition_type']]
-            except KeyError:
-                raise ValueError("definition_type must be a valid marking type")
+            except (KeyError, TypeError):
+                raise InvalidMarkingDefinitionError(
+                    self.__class__, 'definition_type',
+                    "definition_type must be a valid marking type",
+                )
 
             if not isinstance(kwargs['definition'], marking_type):
-                defn = _get_dict(kwargs['definition'])
+                try:
+                    defn = _get_dict(kwargs['definition'])
+                except ValueError:
+                    defn = None
+                if not isinstance(defn, dict):
+                    raise InvalidMarkingDefinitionError(
+                        self.__class__, 'definition',
+                        "definition must be a dictionary or a JSON object",
+                    )
                 kwargs['definition'] = marking_type(**defn)
 
         super(MarkingDefinition, self).__init__(**kwargs)

@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 
@@ -5,6 +6,7 @@ import pytest
 
 from stix2 import Filter, MemorySource, MemoryStore, properties
 from stix2.datastore import make_id
+from stix2.exceptions import InvalidJSONFileError, ParseError, STIXError
 from stix2.utils import parse_into_datetime
 from stix2.v21 import (
     Bundle, Campaign, CustomObject, Identity, Indicator, Malware, Relationship,
@@ -14,6 +16,8 @@ from .constants import (
     CAMPAIGN_ID, CAMPAIGN_KWARGS, IDENTITY_ID, IDENTITY_KWARGS, INDICATOR_ID,
     INDICATOR_KWARGS, MALWARE_ID, MALWARE_KWARGS, RELATIONSHIP_IDS,
 )
+
+BUNDLE_ID = "bundle--00000000-0000-4000-8000-000000000001"
 
 IND1 = {
     "created": "2017-01-27T13:49:53.935Z",
@@ -267,10 +271,87 @@ def test_memory_store_save_load_file_no_name_provided(fs_mem_store_no_name):
     assert mem_store2.get("indicator--00000000-0000-4000-8000-000000000001")
 
 
+def _write_stix_file(tmp_path, content):
+    path = tmp_path / "stix.json"
+    path.write_text(content)
+    return str(path)
+
+
+@pytest.mark.parametrize("content", ["x", ""])
+def test_memory_store_load_file_not_json_raises_invalid_json_file_error(tmp_path, content):
+    path = _write_stix_file(tmp_path, content)
+
+    with pytest.raises(InvalidJSONFileError) as excinfo:
+        MemoryStore().load_from_file(path)
+
+    assert isinstance(excinfo.value.__cause__, json.JSONDecodeError)
+    assert isinstance(excinfo.value, STIXError)
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize("content", ["null", "42", '"str"'])
+def test_memory_store_load_file_not_json_object_or_array_raises_invalid_json_file_error(tmp_path, content):
+    path = _write_stix_file(tmp_path, content)
+
+    with pytest.raises(InvalidJSONFileError) as excinfo:
+        MemoryStore().load_from_file(path)
+
+    assert isinstance(excinfo.value, STIXError)
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize(
+    "stix_data", [
+        [1],
+        [{}],
+        {"x": 1},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": "x"},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": [1]},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": [{}]},
+    ],
+)
+def test_memory_store_load_file_with_invalid_content_raises_parse_error(tmp_path, stix_data):
+    path = _write_stix_file(tmp_path, json.dumps(stix_data))
+
+    with pytest.raises(ParseError) as excinfo:
+        MemoryStore().load_from_file(path)
+
+    assert not isinstance(excinfo.value, InvalidJSONFileError)
+    assert isinstance(excinfo.value, STIXError)
+
+
+@pytest.mark.parametrize(
+    "stix_data", [
+        [],
+        [[]],
+        {"type": "bundle", "id": BUNDLE_ID},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": []},
+    ],
+)
+def test_memory_store_load_file_without_objects_adds_nothing(tmp_path, stix_data):
+    path = _write_stix_file(tmp_path, json.dumps(stix_data))
+    mem_store = MemoryStore()
+
+    mem_store.load_from_file(path)
+
+    assert mem_store.query() == []
+
+
 def test_memory_store_add_invalid_object(mem_store):
     ind = ('indicator', IND1)  # tuple isn't valid
     with pytest.raises(TypeError):
         mem_store.add(ind)
+
+
+@pytest.mark.parametrize("add", [lambda data: MemoryStore().add(data), MemoryStore], ids=["add", "constructor"])
+@pytest.mark.parametrize("stix_data", [[1], [('indicator', IND1)]], ids=["int", "tuple"])
+def test_memory_store_add_list_with_item_not_object_raises_type_error(add, stix_data):
+    with pytest.raises(TypeError) as excinfo:
+        add(stix_data)
+
+    assert not isinstance(excinfo.value, STIXError)
 
 
 def test_memory_store_object_with_custom_property(mem_store):

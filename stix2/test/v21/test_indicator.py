@@ -285,3 +285,63 @@ def test_indicator_stix20_invalid_pattern():
     assert ind.pattern == patrn
     assert ind.pattern_type == "stix"
     assert ind.pattern_version == "2.0"
+
+
+def test_parse_indicator_valid_until_not_after_valid_from_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "indicator",
+            "spec_version": "2.1",
+            "id": INDICATOR_ID,
+            "created": "2017-01-01T00:00:01Z",
+            "modified": "2017-01-01T00:00:01Z",
+            "pattern": "[file:hashes.MD5 = 'd41d8cd98f00b204e9800998ecf8427e']",
+            "pattern_type": "stix",
+            "valid_from": "2017-01-01T00:00:01Z",
+            "valid_until": "2017-01-01T00:00:01Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+def test_parse_indicator_empty_pattern_raises_invalid_value_error():
+    with pytest.raises(stix2.exceptions.InvalidValueError) as excinfo:
+        stix2.parse({
+            "type": "indicator",
+            "spec_version": "2.1",
+            "id": INDICATOR_ID,
+            "created": "2017-01-01T00:00:01Z",
+            "modified": "2017-01-01T00:00:01Z",
+            "pattern": "",
+            "pattern_type": "stix",
+            "valid_from": "2017-01-01T00:00:01Z",
+        })
+
+    # Once stix2.workbench is imported, parse() builds its wrapper subclass.
+    assert issubclass(excinfo.value.cls, stix2.v21.Indicator)
+    assert excinfo.value.prop_name == 'pattern'
+
+
+def test_parse_indicator_validator_crash_raises_invalid_value_error(monkeypatch):
+    crash = RuntimeError("validator crashed")
+
+    def crashing_validator(*args, **kwargs):
+        raise crash
+
+    monkeypatch.setattr(stix2.v21.sdo, 'run_validator', crashing_validator)
+
+    with pytest.raises(stix2.exceptions.InvalidValueError) as excinfo:
+        stix2.parse({
+            "type": "indicator",
+            "spec_version": "2.1",
+            "id": INDICATOR_ID,
+            "created": "2017-01-01T00:00:01Z",
+            "modified": "2017-01-01T00:00:01Z",
+            "pattern": "[file:hashes.MD5 = 'd41d8cd98f00b204e9800998ecf8427e']",
+            "pattern_type": "stix",
+            "valid_from": "2017-01-01T00:00:01Z",
+        })
+
+    assert excinfo.value.prop_name == 'pattern'
+    assert excinfo.value.__cause__ is crash

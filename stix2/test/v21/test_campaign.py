@@ -54,4 +54,21 @@ def test_parse_campaign(data):
     assert cmpn.description == "Campaign by Green Group against a series of targets in the financial services sector."
     assert cmpn.name == "Green Group Attacks Against Finance"
 
+
+def test_parse_campaign_last_seen_before_first_seen_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "campaign",
+            "spec_version": "2.1",
+            "id": CAMPAIGN_ID,
+            "created": "2016-04-06T20:03:00Z",
+            "modified": "2016-04-06T20:03:00Z",
+            "name": "Green Group Attacks Against Finance",
+            "first_seen": "2016-04-06T20:03:00Z",
+            "last_seen": "2016-04-06T20:02:59Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
 # TODO: Add other examples

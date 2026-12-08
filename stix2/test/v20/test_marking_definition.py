@@ -1,7 +1,9 @@
 
+import datetime
+
 import pytest
 
-from stix2 import exceptions
+from stix2 import exceptions, parse
 from stix2.v20 import (
     TLP_AMBER, TLP_GREEN, TLP_RED, TLP_WHITE, MarkingDefinition, TLPMarking,
 )
@@ -131,3 +133,57 @@ def test_unknown_tlp_marking():
             definition_type='tlp',
             definition=TLPMarking(tlp='gray'),
         )
+
+
+STATEMENT_MARKING_DICT = {
+    "type": "marking-definition",
+    "id": "marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da",
+    "created": "2017-01-20T00:00:00.000Z",
+    "definition_type": "statement",
+    "definition": {"statement": "Copyright 2016, Example Corp"},
+}
+
+
+@pytest.mark.parametrize("definition_type", ["x-unknown", None, 1, ["statement"], {"statement": 1}])
+def test_parse_marking_unknown_definition_type_raises_invalid_marking_definition_error(definition_type):
+    with pytest.raises(exceptions.InvalidMarkingDefinitionError) as excinfo:
+        parse({**STATEMENT_MARKING_DICT, "definition_type": definition_type})
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+    assert excinfo.value.prop_name == "definition_type"
+    assert str(excinfo.value) == "definition_type must be a valid marking type"
+
+
+@pytest.mark.parametrize("definition", [None, 1, "", "x", "[1]", "42", '"x"', ["x"]])
+def test_parse_marking_definition_not_object_raises_invalid_marking_definition_error(definition):
+    with pytest.raises(exceptions.InvalidMarkingDefinitionError) as excinfo:
+        parse({**STATEMENT_MARKING_DICT, "definition": definition})
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+    assert excinfo.value.prop_name == "definition"
+
+
+def test_parse_marking_definition_json_object_text():
+    marking = parse({**STATEMENT_MARKING_DICT, "definition": '{"statement": "Copyright 2016, Example Corp"}'})
+
+    assert marking.definition.statement == "Copyright 2016, Example Corp"
+
+
+@pytest.mark.parametrize("created", [1, True, {}, ["2017-01-20T00:00:00.000Z"]])
+def test_parse_marking_created_not_timestamp_raises_invalid_value_error(created):
+    with pytest.raises(exceptions.InvalidValueError) as excinfo:
+        parse({**STATEMENT_MARKING_DICT, "created": created})
+
+    assert excinfo.value.prop_name == "created"
+
+
+def test_marking_created_from_datetime():
+    marking = MarkingDefinition(
+        created=datetime.datetime(2017, 1, 20, tzinfo=datetime.timezone.utc),
+        definition_type="statement",
+        definition={"statement": "Copyright 2016, Example Corp"},
+    )
+
+    assert marking.created == datetime.datetime(2017, 1, 20, tzinfo=datetime.timezone.utc)

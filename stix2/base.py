@@ -141,7 +141,19 @@ class _STIXBase(collections.abc.Mapping):
         registered_toplevel_extension_props = {}
         has_unregistered_toplevel_extension = False
         if extensions:
+            # This runs before property cleaning, so reject invalid
+            # extensions here, with the messages ExtensionsProperty uses.
+            if not isinstance(extensions, collections.abc.Mapping):
+                raise InvalidValueError(
+                    cls, "extensions",
+                    reason="The extensions property must contain a dictionary",
+                )
             for ext_id, ext in extensions.items():
+                if not isinstance(ext, collections.abc.Mapping):
+                    raise InvalidValueError(
+                        cls, "extensions",
+                        reason="Can't create extension '{}' from {}.".format(ext_id, type(ext)),
+                    )
                 if ext.get("extension_type") == "toplevel-property-extension":
                     registered_ext_class = class_for_type(
                         ext_id, "2.1", "extensions",

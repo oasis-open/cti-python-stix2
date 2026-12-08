@@ -27,6 +27,18 @@ class InvalidValueError(ObjectConfigurationError):
         return msg.format(self)
 
 
+class InvalidMarkingDefinitionError(InvalidValueError, ValueError):
+    """
+    A marking definition's ``definition_type`` is not a known marking type, or
+    its ``definition`` is not a dictionary or a JSON object. Also a
+    ``ValueError``, for code that caught these errors before they became
+    ``STIXError``; the message is the reason alone, as it was then.
+    """
+
+    def __str__(self):
+        return self.reason
+
+
 class PropertyPresenceError(ObjectConfigurationError):
     """
     Represents an invalid combination of properties on a STIX object.  This
@@ -107,6 +119,19 @@ class AtLeastOnePropertyError(PropertyPresenceError):
               )
 
         super(AtLeastOnePropertyError, self).__init__(msg, cls)
+
+
+class ObjectConstraintError(ObjectConfigurationError, ValueError):
+    """
+    Violating a constraint that relates two or more properties of the same
+    STIX object, e.g. 'last_seen' must not be earlier than 'first_seen'.
+    Also a ``ValueError``, for code that caught these errors before they
+    became ``STIXError``.
+    """
+
+    def __init__(self, message, cls):
+        super(ObjectConstraintError, self).__init__(message)
+        self.cls = cls
 
 
 class DictionaryKeyError(ObjectConfigurationError):
@@ -247,6 +272,26 @@ class ParseError(STIXError):
 
     def __init__(self, msg):
         super(ParseError, self).__init__(msg)
+
+
+class InvalidJSONError(ParseError, ValueError):
+    """
+    Text or a file-like object given to ``parse()`` or ``parse_observable()``
+    is not valid JSON, or is not a JSON object. Also a ``ValueError``, for
+    code that caught these errors before they became ``STIXError``.
+    """
+    pass
+
+
+class InvalidJSONFileError(InvalidJSONError, TypeError):
+    """
+    A file read by a datastore is not valid JSON, or its top-level value is
+    not what the datastore accepts. Also a ``TypeError``, which
+    ``FileSystemSource`` raised for these files before, and a ``ValueError``
+    (as an ``InvalidJSONError``), which ``MemoryStore.load_from_file()``
+    raised for them before, so code that catches either keeps working.
+    """
+    pass
 
 
 class CustomContentError(STIXError):

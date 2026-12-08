@@ -4,6 +4,7 @@ from collections import OrderedDict
 import copy
 
 from ..custom import _custom_marking_builder
+from ..exceptions import InvalidMarkingDefinitionError
 from ..markings import _MarkingsMixin
 from ..markings.utils import check_tlp_marking
 from ..properties import (
@@ -25,9 +26,9 @@ def _should_set_millisecond(cr, marking_type):
             return True
         else:
             return False
-    if cr.precision == 'millisecond':
-        return True
-    return False
+    # Only a STIXdatetime carries a precision. A plain datetime has none to
+    # keep, and any other value is left for property cleaning to reject.
+    return getattr(cr, 'precision', None) == 'millisecond'
 
 
 class ExternalReference(_STIXBase20):
@@ -134,8 +135,11 @@ class MarkingDefinition(_STIXBase20, _MarkingsMixin):
             # Create correct marking type object
             try:
                 marking_type = OBJ_MAP_MARKING[kwargs['definition_type']]
-            except KeyError:
-                raise ValueError("definition_type must be a valid marking type")
+            except (KeyError, TypeError):
+                raise InvalidMarkingDefinitionError(
+                    self.__class__, 'definition_type',
+                    "definition_type must be a valid marking type",
+                )
 
             if 'created' in kwargs:
                 if _should_set_millisecond(kwargs['created'], marking_type):
@@ -145,7 +149,15 @@ class MarkingDefinition(_STIXBase20, _MarkingsMixin):
                     ])
 
             if not isinstance(kwargs['definition'], marking_type):
-                defn = _get_dict(kwargs['definition'])
+                try:
+                    defn = _get_dict(kwargs['definition'])
+                except ValueError:
+                    defn = None
+                if not isinstance(defn, dict):
+                    raise InvalidMarkingDefinitionError(
+                        self.__class__, 'definition',
+                        "definition must be a dictionary or a JSON object",
+                    )
                 kwargs['definition'] = marking_type(**defn)
 
         super(MarkingDefinition, self).__init__(**kwargs)
