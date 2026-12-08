@@ -1,7 +1,9 @@
 from collections import OrderedDict
+import io
 
 import pytest
 
+import stix2
 from stix2 import DEFAULT_VERSION, exceptions, parsing, registration, registry
 
 BUNDLE = {
@@ -94,3 +96,149 @@ def test_register_marking_with_no_version():
 
     assert NewMarking2._type in registry.STIX2_OBJ_MAPS['2.1']['markings']
     assert 'v21' in str(registry.STIX2_OBJ_MAPS['2.1']['markings'][NewMarking2._type])
+
+
+@pytest.mark.parametrize(
+    "data", [
+        "",
+        "x",
+        "null",
+        "42",
+        "[]",
+        '"str"',
+        '["type"]',
+        '"a type"',
+        b"\xff",
+    ],
+)
+def test_parse_text_not_json_object_raises_invalid_json_error(data):
+    with pytest.raises(exceptions.InvalidJSONError) as excinfo:
+        stix2.parse(data)
+
+    assert isinstance(excinfo.value, exceptions.ParseError)
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize("data", ["x", "[]"])
+def test_parse_file_not_json_object_raises_invalid_json_error(data):
+    with pytest.raises(exceptions.InvalidJSONError) as excinfo:
+        stix2.parse(io.StringIO(data))
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize("data", [1, None])
+def test_parse_wrong_argument_type_still_raises_value_error(data):
+    with pytest.raises(ValueError) as excinfo:
+        stix2.parse(data)
+
+    assert not isinstance(excinfo.value, exceptions.STIXError)
+    assert str(excinfo.value) == "Cannot convert '%s' to dictionary." % data
+
+
+@pytest.mark.parametrize("obj_type", [["indicator"], {"indicator": 1}])
+@pytest.mark.parametrize("version", [None, "2.0", "2.1"])
+@pytest.mark.parametrize("allow_custom", [False, True])
+def test_parse_unhashable_type_raises_parse_error(obj_type, version, allow_custom):
+    with pytest.raises(exceptions.ParseError):
+        stix2.parse(
+            {
+                "type": obj_type,
+                "spec_version": "2.1",
+                "id": "indicator--00000000-0000-4000-8000-000000000001",
+            },
+            allow_custom=allow_custom,
+            version=version,
+        )
+
+
+@pytest.mark.parametrize("spec_version", [["2.1"], {}])
+@pytest.mark.parametrize("allow_custom", [False, True])
+def test_parse_unhashable_spec_version_raises_parse_error(spec_version, allow_custom):
+    with pytest.raises(exceptions.ParseError):
+        stix2.parse(
+            {
+                "type": "indicator",
+                "spec_version": spec_version,
+                "id": "indicator--00000000-0000-4000-8000-000000000001",
+            },
+            allow_custom=allow_custom,
+        )
+
+
+@pytest.mark.parametrize(
+    "objects", [
+        None,
+        "x",
+        1,
+        {},
+        {"type": "indicator"},
+        [1],
+        [None],
+        ["x"],
+        [{}],
+        [{"type": ["indicator"], "id": "indicator--00000000-0000-4000-8000-000000000001"}],
+        [{"type": "indicator", "spec_version": 1, "id": "indicator--00000000-0000-4000-8000-000000000001"}],
+    ],
+)
+@pytest.mark.parametrize("allow_custom", [False, True])
+def test_parse_bundle_with_invalid_objects_raises_parse_error(objects, allow_custom):
+    with pytest.raises(exceptions.ParseError):
+        stix2.parse(
+            {
+                "type": "bundle",
+                "id": "bundle--00000000-0000-4000-8000-000000000007",
+                "objects": objects,
+            },
+            allow_custom=allow_custom,
+        )
+
+
+@pytest.mark.parametrize("bundle_objects", [{}, {"objects": []}])
+def test_parse_bundle_without_objects_is_spec_version_2_1(bundle_objects):
+    bundle = stix2.parse({
+        "type": "bundle",
+        "id": "bundle--00000000-0000-4000-8000-000000000007",
+        **bundle_objects,
+    })
+
+    assert isinstance(bundle, stix2.v21.Bundle)
+
+
+@pytest.mark.parametrize(
+    "extensions", [
+        1,
+        "x",
+        ["x"],
+        {"x": 1},
+        {"extension-definition--d83fce45-ef58-4c6c-a3f4-1fbc32e98c6e": None},
+        {"extension-definition--d83fce45-ef58-4c6c-a3f4-1fbc32e98c6e": "x"},
+    ],
+)
+@pytest.mark.parametrize("allow_custom", [False, True])
+def test_parse_invalid_extensions_raises_invalid_value_error(extensions, allow_custom):
+    with pytest.raises(exceptions.InvalidValueError) as excinfo:
+        stix2.parse({**BUNDLE["objects"][0], "extensions": extensions}, allow_custom=allow_custom)
+
+    assert excinfo.value.prop_name == "extensions"
+
+
+@pytest.mark.parametrize(
+    "extensions", [
+        1,
+        "x",
+        ["x"],
+        {"extension-definition--d83fce45-ef58-4c6c-a3f4-1fbc32e98c6e": None},
+        {"extension-definition--d83fce45-ef58-4c6c-a3f4-1fbc32e98c6e": {"extension_type": 5}},
+    ],
+)
+def test_parse_unknown_type_with_invalid_extensions_raises_parse_error(extensions):
+    with pytest.raises(exceptions.ParseError):
+        stix2.parse({
+            "type": "x-unregistered-type",
+            "spec_version": "2.1",
+            "id": "x-unregistered-type--00000000-0000-4000-8000-000000000001",
+            "extensions": extensions,
+        })
