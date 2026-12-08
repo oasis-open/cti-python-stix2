@@ -283,6 +283,17 @@ class InvalidJSONError(ParseError, ValueError):
     pass
 
 
+class InvalidJSONFileError(InvalidJSONError, TypeError):
+    """
+    A file read by a datastore is not valid JSON, or its top-level value is
+    not what the datastore accepts. Also a ``TypeError``, which
+    ``FileSystemSource`` raised for these files before, and a ``ValueError``
+    (as an ``InvalidJSONError``), which ``MemoryStore.load_from_file()``
+    raised for them before, so code that catches either keeps working.
+    """
+    pass
+
+
 class CustomContentError(STIXError):
     """Custom STIX Content (SDO, Observable, Extension, etc.) detected."""
 

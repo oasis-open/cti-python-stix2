@@ -1,5 +1,6 @@
 """Python STIX2 Memory Source/Sink"""
 
+import collections.abc
 import io
 import itertools
 import json
@@ -9,10 +10,11 @@ from stix2 import v20, v21
 from stix2.base import _STIXBase
 from stix2.datastore import DataSink, DataSource, DataStoreMixin
 from stix2.datastore.filters import FilterSet, apply_common_filters
+from stix2.exceptions import InvalidJSONFileError, ParseError
 from stix2.parsing import parse
 
 
-def _add(store, stix_data, allow_custom=True, version=None):
+def _add(store, stix_data, allow_custom=True, version=None, _from_file=False):
     """Add STIX objects to MemoryStore/Sink.
 
     Adds STIX objects to an in-memory dictionary for fast lookup.
@@ -27,17 +29,47 @@ def _add(store, stix_data, allow_custom=True, version=None):
         version (str): Which STIX2 version to lock the parser to. (e.g. "2.0",
             "2.1"). If None, the library makes the best effort to figure
             out the spec representation of the object.
+        _from_file (bool): Whether stix_data was read from a JSON file, so a
+            list item that is not an object or a list is invalid content
+            rather than a wrong argument. Not user supplied.
+
+    Raises:
+        TypeError: If stix_data, or an item of a list given as stix_data, is
+            not a list, dict or STIX object
+        stix2.exceptions.STIXError: If there were problems creating STIX
+            objects from stix_data, such as a bundle whose objects are not a
+            list of objects
 
     """
     if isinstance(stix_data, list):
         # STIX objects are in a list- recurse on each object
         for stix_obj in stix_data:
-            _add(store, stix_obj, allow_custom, version)
+            if _from_file and not isinstance(stix_obj, (list, collections.abc.Mapping)):
+                raise ParseError(
+                    "Can't add a list item that is not an object or a "
+                    "list: %s" % str(stix_obj),
+                )
+            _add(store, stix_obj, allow_custom, version, _from_file)
 
-    elif stix_data["type"] == "bundle":
+    elif not isinstance(stix_data, collections.abc.Mapping):
+        # A wrong argument: list items read from a file are checked above
+        raise TypeError(
+            "stix_data must be a STIX object (or list of), "
+            "a dict of STIX content (or list of), or a STIX bundle",
+        )
+
+    elif stix_data.get("type") == "bundle":
         # adding a json bundle - so just grab STIX objects
-        for stix_obj in stix_data.get("objects", []):
-            _add(store, stix_obj, allow_custom, version)
+        objects = stix_data.get("objects", [])
+        if not isinstance(objects, (list, tuple)) or not all(
+            isinstance(stix_obj, collections.abc.Mapping) for stix_obj in objects
+        ):
+            raise ParseError(
+                "Can't add a bundle whose 'objects' property is not a list "
+                "of objects: %s" % str(objects),
+            )
+        for stix_obj in objects:
+            _add(store, stix_obj, allow_custom, version, _from_file)
 
     else:
         # Adding a single non-bundle object
@@ -143,6 +175,14 @@ class MemoryStore(DataStoreMixin):
 
         Args:
             path (str): file path to load STIX data from
+
+        Raises:
+            stix2.exceptions.InvalidJSONFileError: If the file had invalid
+                JSON, or JSON that is neither an object nor an array (also a
+                ValueError)
+            stix2.exceptions.STIXError: If there were problems creating STIX
+                objects from the JSON
+            IOError: If there are problems opening/reading the file
 
         """
         return self.source.load_from_file(*args, **kwargs)
@@ -360,8 +400,21 @@ class MemorySource(DataSource):
         return all_data
 
     def load_from_file(self, file_path, version=None, encoding='utf-8'):
-        with io.open(os.path.abspath(file_path), "r", encoding=encoding) as f:
-            stix_data = json.load(f)
+        file_path = os.path.abspath(file_path)
+        with io.open(file_path, "r", encoding=encoding) as f:
+            try:
+                stix_data = json.load(f)
+            except ValueError as exc:  # not a JSON file
+                raise InvalidJSONFileError(
+                    "Can't load STIX content from file '%s' that is not "
+                    "valid JSON: %s" % (file_path, exc),
+                ) from exc
 
-        _add(self, stix_data, self.allow_custom, version)
+        if not isinstance(stix_data, (dict, list)):
+            raise InvalidJSONFileError(
+                "Can't load STIX content from JSON file '%s' that is not "
+                "an object or an array: %r" % (file_path, stix_data),
+            )
+
+        _add(self, stix_data, self.allow_custom, version, _from_file=True)
     load_from_file.__doc__ = MemoryStore.load_from_file.__doc__

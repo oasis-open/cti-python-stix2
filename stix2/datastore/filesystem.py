@@ -12,6 +12,7 @@ from stix2.datastore import (
     DataSink, DataSource, DataSourceError, DataStoreMixin,
 )
 from stix2.datastore.filters import Filter, FilterSet, apply_common_filters
+from stix2.exceptions import InvalidJSONFileError, ParseError
 from stix2.parsing import parse
 from stix2.serialization import fp_serialize
 from stix2.utils import format_datetime, get_type_from_id, parse_into_datetime
@@ -304,24 +305,35 @@ def _check_object_from_file(query, filepath, allow_custom, version, encoding):
         not, None is returned.
 
     Raises:
-        TypeError: If the file had invalid JSON
+        stix2.exceptions.InvalidJSONFileError: If the file had invalid JSON,
+            or JSON that is not an object (also a TypeError)
         IOError: If there are problems opening/reading the file
         stix2.exceptions.STIXError: If there were problems creating a STIX
             object from the JSON
 
     """
+    invalid_json_msg = (
+        "STIX JSON object at '{0}' could either not be parsed "
+        "to JSON or was not valid STIX JSON".format(filepath)
+    )
     try:
         with io.open(filepath, "r", encoding=encoding) as f:
             stix_json = json.load(f)
-    except ValueError:  # not a JSON file
-        raise TypeError(
-            "STIX JSON object at '{0}' could either not be parsed "
-            "to JSON or was not valid STIX JSON".format(filepath),
-        )
+    except ValueError as exc:  # not a JSON file
+        raise InvalidJSONFileError(invalid_json_msg) from exc
+
+    # parse() would take a decoded non-object for a wrong argument, or
+    # re-parse a decoded string as JSON text
+    if not isinstance(stix_json, dict):
+        raise InvalidJSONFileError(invalid_json_msg)
 
     stix_obj = parse(stix_json, allow_custom, version)
 
     if stix_obj["type"] == "bundle":
+        if not stix_obj.get("objects"):
+            raise ParseError(
+                "STIX bundle at '{0}' has no objects".format(filepath),
+            )
         stix_obj = stix_obj["objects"][0]
 
     # check against other filters, add if match
@@ -392,7 +404,8 @@ def _search_versioned(query, type_path, auth_ids, allow_custom, version, encodin
 
     Raises:
         stix2.exceptions.STIXError: If any objects had invalid content
-        TypeError: If any objects had invalid content
+        stix2.exceptions.InvalidJSONFileError: If any files had invalid
+            JSON, or JSON that is not an object (also a TypeError)
         IOError: If there were any problems opening/reading files
         OSError: If there were any problems opening/reading files
 
@@ -462,7 +475,8 @@ def _search_unversioned(
 
     Raises:
         stix2.exceptions.STIXError: If any objects had invalid content
-        TypeError: If any objects had invalid content
+        stix2.exceptions.InvalidJSONFileError: If any files had invalid
+            JSON, or JSON that is not an object (also a TypeError)
         IOError: If there were any problems opening/reading files
         OSError: If there were any problems opening/reading files
 
