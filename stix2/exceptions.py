@@ -109,6 +109,19 @@ class AtLeastOnePropertyError(PropertyPresenceError):
         super(AtLeastOnePropertyError, self).__init__(msg, cls)
 
 
+class ObjectConstraintError(ObjectConfigurationError, ValueError):
+    """
+    Violating a constraint that relates two or more properties of the same
+    STIX object, e.g. 'last_seen' must not be earlier than 'first_seen'.
+    Also a ``ValueError``, for code that caught these errors before they
+    became ``STIXError``.
+    """
+
+    def __init__(self, message, cls):
+        super(ObjectConstraintError, self).__init__(message)
+        self.cls = cls
+
+
 class DictionaryKeyError(ObjectConfigurationError):
     """Dictionary key does not conform to the correct format."""
 

@@ -9,7 +9,9 @@ from collections import OrderedDict
 import itertools
 
 from ..custom import _custom_observable_builder
-from ..exceptions import AtLeastOnePropertyError, DependentPropertiesError
+from ..exceptions import (
+    AtLeastOnePropertyError, DependentPropertiesError, ObjectConstraintError,
+)
 from ..properties import (
     BinaryProperty, BooleanProperty, DictionaryProperty,
     EmbeddedObjectProperty, EnumProperty, ExtensionsProperty, FloatProperty,
@@ -511,9 +513,9 @@ class SocketExt(_Extension):
             acceptable_prefixes = ["SO_", "ICMP_", "ICMP6_", "IP_", "IPV6_", "MCAST_", "TCP_", "IRLMP_"]
             for key, val in options.items():
                 if key[:key.find('_') + 1] not in acceptable_prefixes:
-                    raise ValueError("Incorrect options key")
+                    raise ObjectConstraintError("Incorrect options key", self.__class__)
                 if not isinstance(val, int):
-                    raise ValueError("Options value must be an integer")
+                    raise ObjectConstraintError("Options value must be an integer", self.__class__)
 
 
 class TCPExt(_Extension):
@@ -572,15 +574,11 @@ class NetworkTraffic(_Observable):
 
         if end and is_active is not False:
             msg = "{0.id} 'is_active' must be False if 'end' is present"
-            raise ValueError(msg.format(self))
-
-        if end and is_active is True:
-            msg = "{0.id} if 'is_active' is True, 'end' must not be included"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
         if start and end and end < start:
             msg = "{0.id} 'end' must be greater than or equal to 'start'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class WindowsProcessExt(_Extension):

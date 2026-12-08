@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 
+from ..exceptions import ObjectConstraintError
 from ..properties import (
     BooleanProperty, ExtensionsProperty, IDProperty, IntegerProperty,
     ListProperty, ReferenceProperty, StringProperty, TimestampProperty,
@@ -66,7 +67,7 @@ class Relationship(_RelationshipObject):
 
         if start_time and stop_time and stop_time <= start_time:
             msg = "{0.id} 'stop_time' must be later than 'start_time'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class Sighting(_RelationshipObject):
@@ -116,4 +117,4 @@ class Sighting(_RelationshipObject):
 
         if first_seen and last_seen and last_seen < first_seen:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)

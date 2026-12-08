@@ -8,7 +8,8 @@ from stix2patterns.validator import run_validator
 
 from ..custom import _custom_object_builder
 from ..exceptions import (
-    InvalidValueError, PropertyPresenceError, STIXDeprecationWarning,
+    InvalidValueError, ObjectConstraintError, PropertyPresenceError,
+    STIXDeprecationWarning,
 )
 from ..properties import (
     BooleanProperty, EnumProperty, ExtensionsProperty, FloatProperty,
@@ -96,7 +97,7 @@ class Campaign(_DomainObject):
 
         if first_seen and last_seen and last_seen < first_seen:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class CourseOfAction(_DomainObject):
@@ -257,7 +258,7 @@ class Indicator(_DomainObject):
 
         if valid_from and valid_until and valid_until <= valid_from:
             msg = "{0.id} 'valid_until' must be greater than 'valid_from'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
         if self.get('pattern_type') == "stix":
             try:
@@ -308,7 +309,7 @@ class Infrastructure(_DomainObject):
 
         if first_seen and last_seen and last_seen < first_seen:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class IntrusionSet(_DomainObject):
@@ -351,7 +352,7 @@ class IntrusionSet(_DomainObject):
 
         if first_seen and last_seen and last_seen < first_seen:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class Location(_DomainObject):
@@ -506,7 +507,7 @@ class Malware(_DomainObject):
 
         if first_seen and last_seen and last_seen < first_seen:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
         if self.is_family and "name" not in self:
             raise PropertyPresenceError(
@@ -635,7 +636,7 @@ class ObservedData(_DomainObject):
 
         if first_observed and last_observed and last_observed < first_observed:
             msg = "{0.id} 'last_observed' must be greater than or equal to 'first_observed'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
         self._check_mutually_exclusive_properties(
             ["objects", "object_refs"],
@@ -743,7 +744,7 @@ class ThreatActor(_DomainObject):
 
         if first_observed and last_observed and last_observed < first_observed:
             msg = "{0.id} 'last_seen' must be greater than or equal to 'first_seen'"
-            raise ValueError(msg.format(self))
+            raise ObjectConstraintError(msg.format(self), self.__class__)
 
 
 class Tool(_DomainObject):
