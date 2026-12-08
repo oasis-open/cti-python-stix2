@@ -13,7 +13,7 @@ from stix2.datastore.filesystem import (
     AuthSet, _find_search_optimizations, _get_matching_dir_entries,
     _timestamp2filename,
 )
-from stix2.exceptions import STIXError
+from stix2.exceptions import InvalidJSONFileError, ParseError, STIXError
 
 from .constants import (
     CAMPAIGN_ID, CAMPAIGN_KWARGS, IDENTITY_ID, IDENTITY_KWARGS, INDICATOR_ID,
@@ -21,6 +21,7 @@ from .constants import (
 )
 
 FS_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "stix2_data")
+BUNDLE_ID = "bundle--00000000-0000-4000-8000-000000000001"
 
 
 @pytest.fixture
@@ -150,6 +151,60 @@ def test_filesystem_source_bad_stix_file(fs_source, bad_stix_files):
         fs_source.get("intrusion-set--test-non-stix")
     except STIXError as e:
         assert "Can't parse object with no 'type' property" in str(e)
+
+
+def _fs_source_with_indicator_file(tmp_path, content):
+    type_dir = tmp_path / "indicator"
+    type_dir.mkdir()
+    (type_dir / (INDICATOR_ID + ".json")).write_text(content)
+    return stix2.FileSystemSource(str(tmp_path))
+
+
+@pytest.mark.parametrize("content", ["x", ""])
+def test_filesystem_source_file_not_json_raises_invalid_json_file_error(tmp_path, content):
+    fs_source = _fs_source_with_indicator_file(tmp_path, content)
+
+    with pytest.raises(InvalidJSONFileError) as excinfo:
+        fs_source.get(INDICATOR_ID)
+
+    assert isinstance(excinfo.value.__cause__, json.JSONDecodeError)
+    assert isinstance(excinfo.value, STIXError)
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value, ValueError)
+    assert "could either not be parsed to JSON or was not valid STIX JSON" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("content", ["null", "42", '"str"', "[]", "[1]", "[{}]", "[[]]"])
+def test_filesystem_source_file_not_json_object_raises_invalid_json_file_error(tmp_path, content):
+    fs_source = _fs_source_with_indicator_file(tmp_path, content)
+
+    with pytest.raises(InvalidJSONFileError) as excinfo:
+        fs_source.get(INDICATOR_ID)
+
+    assert isinstance(excinfo.value, STIXError)
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value, ValueError)
+    assert "could either not be parsed to JSON or was not valid STIX JSON" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "stix_json", [
+        {"x": 1},
+        {"type": "bundle", "id": BUNDLE_ID},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": []},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": "x"},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": [1]},
+        {"type": "bundle", "id": BUNDLE_ID, "objects": [{}]},
+    ],
+)
+def test_filesystem_source_file_with_invalid_content_raises_parse_error(tmp_path, stix_json):
+    fs_source = _fs_source_with_indicator_file(tmp_path, json.dumps(stix_json))
+
+    with pytest.raises(ParseError) as excinfo:
+        fs_source.get(INDICATOR_ID)
+
+    assert not isinstance(excinfo.value, InvalidJSONFileError)
+    assert isinstance(excinfo.value, STIXError)
 
 
 def test_filesystem_sink_add_pretty_true(fs_sink, fs_source):
