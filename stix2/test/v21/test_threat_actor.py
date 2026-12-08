@@ -90,4 +90,21 @@ def test_seen_ordering_constraint():
     )
 
 
+def test_parse_threat_actor_last_seen_before_first_seen_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "threat-actor",
+            "spec_version": "2.1",
+            "id": THREAT_ACTOR_ID,
+            "created": "2016-04-06T20:03:48Z",
+            "modified": "2016-04-06T20:03:48Z",
+            "name": "Bad Person",
+            "first_seen": "2010-04-21T09:31:11Z",
+            "last_seen": "2009-02-06T03:39:31Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
 # TODO: Add other examples

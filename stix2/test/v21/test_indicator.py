@@ -285,3 +285,21 @@ def test_indicator_stix20_invalid_pattern():
     assert ind.pattern == patrn
     assert ind.pattern_type == "stix"
     assert ind.pattern_version == "2.0"
+
+
+def test_parse_indicator_valid_until_not_after_valid_from_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "indicator",
+            "spec_version": "2.1",
+            "id": INDICATOR_ID,
+            "created": "2017-01-01T00:00:01Z",
+            "modified": "2017-01-01T00:00:01Z",
+            "pattern": "[file:hashes.MD5 = 'd41d8cd98f00b204e9800998ecf8427e']",
+            "pattern_type": "stix",
+            "valid_from": "2017-01-01T00:00:01Z",
+            "valid_until": "2017-01-01T00:00:01Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)

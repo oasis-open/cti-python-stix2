@@ -119,3 +119,20 @@ def test_parse_sighting(data):
     assert sighting.modified == dt.datetime(2016, 4, 6, 20, 6, 37, tzinfo=pytz.utc)
     assert sighting.sighting_of_ref == INDICATOR_ID
     assert sighting.where_sighted_refs == [IDENTITY_ID, LOCATION_ID]
+
+
+def test_parse_sighting_last_seen_before_first_seen_raises_stix_error():
+    with pytest.raises(stix2.exceptions.ObjectConstraintError) as excinfo:
+        stix2.parse({
+            "type": "sighting",
+            "spec_version": "2.1",
+            "id": SIGHTING_ID,
+            "created": "2016-04-06T20:06:37Z",
+            "modified": "2016-04-06T20:06:37Z",
+            "sighting_of_ref": INDICATOR_ID,
+            "first_seen": "2016-04-06T20:06:37Z",
+            "last_seen": "2016-04-06T20:06:36Z",
+        })
+
+    assert isinstance(excinfo.value, stix2.exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
