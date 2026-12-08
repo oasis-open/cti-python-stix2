@@ -276,9 +276,9 @@ class ParseError(STIXError):
 
 class InvalidJSONError(ParseError, ValueError):
     """
-    Text or a file-like object given to ``parse()`` is not valid JSON, or is
-    not a JSON object. Also a ``ValueError``, for code that caught these
-    errors before they became ``STIXError``.
+    Text or a file-like object given to ``parse()`` or ``parse_observable()``
+    is not valid JSON, or is not a JSON object. Also a ``ValueError``, for
+    code that caught these errors before they became ``STIXError``.
     """
     pass
 

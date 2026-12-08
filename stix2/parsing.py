@@ -9,6 +9,21 @@ from .exceptions import InvalidJSONError, ParseError
 from .utils import _get_dict, detect_spec_version
 
 
+def _get_json_object(data):
+    """Return data as a dictionary, raising InvalidJSONError if it is text or
+    a file-like object whose content is not a JSON object.
+    """
+    try:
+        obj = _get_dict(data)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise InvalidJSONError("Can't parse content that is not valid JSON: %s" % exc) from exc
+
+    if not isinstance(obj, dict):
+        raise InvalidJSONError("Can't parse JSON content that is not an object: %r" % (obj,))
+
+    return obj
+
+
 def parse(data, allow_custom=False, interoperability=False, version=None):
     """Convert a string, dict or file-like object into a STIX object.
 
@@ -36,13 +51,7 @@ def parse(data, allow_custom=False, interoperability=False, version=None):
 
     """
     # convert STIX object to dict, if not already
-    try:
-        obj = _get_dict(data)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise InvalidJSONError("Can't parse content that is not valid JSON: %s" % exc) from exc
-
-    if not isinstance(obj, dict):
-        raise InvalidJSONError("Can't parse JSON content that is not an object: %r" % (obj,))
+    obj = _get_json_object(data)
 
     # convert dict to full python-stix2 obj
     obj = dict_to_stix2(obj, allow_custom, interoperability, version)
@@ -135,10 +144,13 @@ def parse_observable(data, _valid_refs=None, allow_custom=False, interoperabilit
         An instantiated Python STIX Cyber Observable object.
 
     """
-    obj = _get_dict(data)
+    obj = _get_json_object(data)
 
     if 'type' not in obj:
         raise ParseError("Can't parse observable with no 'type' property: %s" % str(obj))
+
+    if not isinstance(obj['type'], collections.abc.Hashable):
+        raise ParseError("Can't parse observable whose 'type' property is a list or other unhashable value: %s" % str(obj))
 
     # get deep copy since we are going modify the dict and might
     # modify the original dict as _get_dict() does not return new
