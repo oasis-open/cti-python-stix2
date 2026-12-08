@@ -129,6 +129,37 @@ def test_parse_file_not_json_object_raises_invalid_json_error(data):
     assert isinstance(excinfo.value, ValueError)
 
 
+TEXT_NOT_JSON_OBJECT = ["", "x", "null", "42", "[]", '"str"', '["type"]', '"a type"']
+
+
+@pytest.mark.parametrize("data", TEXT_NOT_JSON_OBJECT + [b"\xff"])
+def test_parse_observable_text_not_json_object_raises_invalid_json_error(data):
+    with pytest.raises(exceptions.InvalidJSONError) as excinfo:
+        stix2.parse_observable(data)
+
+    assert isinstance(excinfo.value, exceptions.ParseError)
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize("data", TEXT_NOT_JSON_OBJECT)
+def test_parse_observable_file_not_json_object_raises_invalid_json_error(data):
+    with pytest.raises(exceptions.InvalidJSONError) as excinfo:
+        stix2.parse_observable(io.StringIO(data))
+
+    assert isinstance(excinfo.value, exceptions.STIXError)
+    assert isinstance(excinfo.value, ValueError)
+
+
+@pytest.mark.parametrize("data", [1, None])
+def test_parse_observable_wrong_argument_type_still_raises_value_error(data):
+    with pytest.raises(ValueError) as excinfo:
+        stix2.parse_observable(data)
+
+    assert not isinstance(excinfo.value, exceptions.STIXError)
+    assert str(excinfo.value) == "Cannot convert '%s' to dictionary." % data
+
+
 @pytest.mark.parametrize("data", [1, None])
 def test_parse_wrong_argument_type_still_raises_value_error(data):
     with pytest.raises(ValueError) as excinfo:
@@ -149,6 +180,18 @@ def test_parse_unhashable_type_raises_parse_error(obj_type, version, allow_custo
                 "spec_version": "2.1",
                 "id": "indicator--00000000-0000-4000-8000-000000000001",
             },
+            allow_custom=allow_custom,
+            version=version,
+        )
+
+
+@pytest.mark.parametrize("obj_type", [["file"], {"file": 1}])
+@pytest.mark.parametrize("version", [None, "2.0", "2.1"])
+@pytest.mark.parametrize("allow_custom", [False, True])
+def test_parse_observable_unhashable_type_raises_parse_error(obj_type, version, allow_custom):
+    with pytest.raises(exceptions.ParseError):
+        stix2.parse_observable(
+            {"type": obj_type, "name": "foo.exe"},
             allow_custom=allow_custom,
             version=version,
         )
