@@ -141,7 +141,10 @@ class Grouping(_DomainObject):
         ('name', StringProperty()),
         ('description', StringProperty()),
         ('context', OpenVocabProperty(GROUPING_CONTEXT, required=True)),
-        ('object_refs', ListProperty(ReferenceProperty(valid_types=["SCO", "SDO", "SRO"], spec_version='2.1'), required=True)),
+        ('object_refs', ListProperty(ReferenceProperty(
+            valid_types=["SCO", "SDO", "SRO", "marking-definition", "language-content", "extension-definition"],
+            spec_version='2.1',
+        ), required=True)),
         ('revoked', BooleanProperty(default=lambda: False)),
         ('labels', ListProperty(StringProperty)),
         ('confidence', IntegerProperty()),
