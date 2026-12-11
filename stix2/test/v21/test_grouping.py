@@ -5,7 +5,9 @@ import pytz
 
 import stix2
 
-from .constants import FAKE_TIME, GROUPING_ID, GROUPING_KWARGS
+from .constants import (
+    EXTENSION_DEFINITION_IDS, FAKE_TIME, GROUPING_ID, GROUPING_KWARGS,
+)
 
 EXPECTED_GROUPING = """{
     "type": "grouping",
@@ -126,3 +128,68 @@ def test_parse_grouping(data):
         "malware--c8d2fae5-7271-400c-b81d-931a4caf20b9",
         "identity--988145ed-a3b4-4421-b7a7-273376be67ce",
     ]
+
+
+@pytest.fixture(params=[
+    stix2.v21.TLP_WHITE,
+    stix2.v21.LanguageContent(
+        object_ref="identity--988145ed-a3b4-4421-b7a7-273376be67ce",
+        contents={"fr": {"name": "Exemple"}},
+    ),
+    stix2.v21.ExtensionDefinition(
+        id=EXTENSION_DEFINITION_IDS[0],
+        created_by_ref="identity--988145ed-a3b4-4421-b7a7-273376be67ce",
+        name="Example extension",
+        schema="https://example.com/schema.json",
+        version="1.0.0",
+        extension_types=["new-sdo"],
+    ),
+], ids=["marking-definition", "language-content", "extension-definition"])
+def meta_object(request):
+    return request.param
+
+
+@pytest.mark.parametrize("use_object", [False, True], ids=["id", "object"])
+def test_grouping_meta_object_reference(meta_object, use_object):
+    reference = meta_object if use_object else meta_object.id
+    grp = stix2.v21.Grouping(context="suspicious-activity", object_refs=[reference])
+
+    assert grp.object_refs == [meta_object.id]
+    assert not grp.has_custom
+
+
+def test_parse_grouping_meta_object_reference(meta_object):
+    data = dict(GROUPING_KWARGS, type="grouping", spec_version="2.1")
+    data["object_refs"] = [meta_object.id]
+
+    grp = stix2.parse(data)
+
+    assert grp.object_refs == [meta_object.id]
+    assert stix2.parse(grp.serialize()).object_refs == [meta_object.id]
+    assert not grp.has_custom
+
+
+def test_grouping_mixed_object_references():
+    references = [
+        "identity--988145ed-a3b4-4421-b7a7-273376be67ce",
+        "ipv4-addr--d2e8908d-1787-4d0e-9bfe-f8bd9922a5ee",
+        "relationship--fa81d608-7020-49b3-bffb-3d57e1e93c35",
+        stix2.v21.TLP_WHITE.id,
+        "language-content--b86bd89f-98bb-4fa9-8cb2-9ad421da981d",
+        EXTENSION_DEFINITION_IDS[0],
+    ]
+    grp = stix2.v21.Grouping(context="suspicious-activity", object_refs=references)
+
+    assert stix2.parse(grp.serialize()).object_refs == references
+
+
+@pytest.mark.parametrize("reference", [
+    "bundle--753abcde-3141-4926-ace5-0a810b1ff996",
+    "x-unknown--753abcde-3141-4926-ace5-0a810b1ff996",
+    "marking-definition--not-a-uuid",
+])
+def test_grouping_rejects_invalid_object_reference(reference):
+    with pytest.raises(stix2.exceptions.InvalidValueError) as excinfo:
+        stix2.v21.Grouping(context="suspicious-activity", object_refs=[reference])
+
+    assert excinfo.value.prop_name == "object_refs"
