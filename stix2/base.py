@@ -144,7 +144,7 @@ class _STIXBase(collections.abc.Mapping):
             for ext_id, ext in extensions.items():
                 if ext.get("extension_type") == "toplevel-property-extension":
                     registered_ext_class = class_for_type(
-                        ext_id, "2.1", "extensions",
+                        ext_id, "2.1", "extensions", extension_type=ext["extension_type"],
                     )
                     if registered_ext_class:
                         registered_toplevel_extension_props.update(

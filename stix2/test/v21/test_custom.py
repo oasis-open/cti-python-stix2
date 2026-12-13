@@ -2120,3 +2120,73 @@ def test_allow_custom_propagation():
     # down in the SCO extension.
     with pytest.raises(InvalidValueError):
         stix2.parse(obj_dict, allow_custom=False)
+
+
+@pytest.mark.parametrize("property_first", [True, False])
+def test_hybrid_extension_definition(monkeypatch, property_first):
+    # Isolate the registrations made by the decorators.
+    registry = stix2.registry.STIX2_OBJ_MAPS["2.1"]
+    for category in ("extensions", "objects", "observables"):
+        monkeypatch.setitem(registry, category, registry[category].copy())
+    ext_id = "extension-definition--" + str(uuid.uuid4())
+
+    class Measurement:
+        extension_type = "property-extension"
+
+    def register_measurement():
+        return stix2.v21.CustomExtension(
+            ext_id, [("rank", stix2.properties.IntegerProperty(required=True))],
+        )(Measurement)
+
+    if property_first:
+        nested = register_measurement()
+
+    @stix2.v21.CustomObject("x-observation-summary", [], extension_name=ext_id)
+    class Summary:
+        pass
+
+    @stix2.v21.CustomObservable("x-observation-value", [], extension_name=ext_id)
+    class Value:
+        pass
+
+    @stix2.v21.CustomObject("x-observation-link", [], extension_name=ext_id, is_sdo=False)
+    class Link:
+        pass
+
+    if not property_first:
+        nested = register_measurement()
+
+    @stix2.v21.CustomExtension(ext_id, [("score", stix2.properties.IntegerProperty())])
+    class Scored:
+        extension_type = "toplevel-property-extension"
+
+    first_class = nested if property_first else type(Summary().extensions[ext_id])
+    assert stix2.registry.class_for_type(ext_id, "2.1") is first_class
+    assert stix2.registry.class_for_type(ext_id, "2.1", "extensions") is first_class
+
+    for obj, role in ((Summary(), "new-sdo"), (Value(), "new-sco"), (Link(), "new-sro")):
+        assert obj.extensions[ext_id].extension_type == role
+        assert stix2.parse(obj.serialize()) == obj
+
+    for payload in (nested(rank=3), {"extension_type": "property-extension", "rank": 3}):
+        obj = stix2.v21.Identity(name="Analyst", extensions={ext_id: payload})
+        assert isinstance(obj.extensions[ext_id], nested)
+        assert obj.extensions[ext_id].rank == 3
+        assert stix2.parse(obj.serialize()) == obj
+
+    top = stix2.v21.Identity(
+        name="Analyst", score=7, extensions={ext_id: {"extension_type": "toplevel-property-extension"}},
+    )
+    assert isinstance(top.extensions[ext_id], Scored)
+    assert top.score == 7
+    assert stix2.parse(top.serialize()) == top
+
+    with pytest.raises(DuplicateRegistrationError):
+        register_measurement()
+    with pytest.raises(InvalidValueError):
+        stix2.v21.Identity(name="Analyst", extensions={ext_id: {"rank": 3}})
+    with pytest.raises(InvalidValueError):
+        stix2.v21.Identity(name="Analyst", extensions={ext_id: {"extension_type": "unknown"}})
+
+    with pytest.raises(InvalidValueError):
+        Summary(extensions={ext_id: {"extension_type": "property-extension", "rank": 3}})

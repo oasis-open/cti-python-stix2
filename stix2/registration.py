@@ -186,6 +186,18 @@ def _register_extension(
 
     EXT_MAP = registry.STIX2_OBJ_MAPS[version]['extensions']
 
-    if ext_type in EXT_MAP:
+    if ext_type not in EXT_MAP:
+        EXT_MAP[ext_type] = new_extension
+        return
+
+    # One STIX 2.1 definition may declare several distinct extension types.
+    role = getattr(new_extension, "extension_type", None)
+    registered = EXT_MAP[ext_type]
+    if not isinstance(registered, dict):
+        registered = {getattr(registered, "extension_type", None): registered}
+    if (
+        version != "2.1" or not ext_type.startswith("extension-definition--") or
+        not role or None in registered or role in registered
+    ):
         raise DuplicateRegistrationError("Extension", ext_type)
-    EXT_MAP[ext_type] = new_extension
+    EXT_MAP[ext_type] = {**registered, role: new_extension}

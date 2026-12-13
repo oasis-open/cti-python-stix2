@@ -868,6 +868,7 @@ def CustomObject(type='x-custom-type', properties=None, extension_name=None, is_
             extension = extension.replace('-', '')
             NameExtension.__name__ = 'ExtensionDefinition' + extension
             cls.with_extension = extension_name
+            cls._extension_role = NameExtension.extension_type
         return _custom_object_builder(cls, type, _properties, '2.1', _DomainObject)
 
     return wrapper
