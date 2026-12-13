@@ -788,7 +788,8 @@ class ExtensionsProperty(DictionaryProperty):
 
         has_custom = False
         for key, subvalue in dictified.items():
-            cls = class_for_type(key, self.spec_version, "extensions")
+            role = subvalue.get("extension_type") if isinstance(subvalue, collections.abc.Mapping) else None
+            cls = class_for_type(key, self.spec_version, "extensions", extension_type=role)
             if cls:
                 if isinstance(subvalue, dict):
                     ext = cls(allow_custom=allow_custom, interoperability=interoperability, **subvalue)

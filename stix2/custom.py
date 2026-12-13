@@ -1,6 +1,7 @@
 from collections import OrderedDict
 
 from .base import _cls_init
+from .exceptions import InvalidValueError
 from .properties import EnumProperty
 from .registration import (
     _register_extension, _register_marking, _register_object,
@@ -20,6 +21,22 @@ def _get_properties_dict(properties):
         ) from e
 
 
+def _set_object_extension(obj, version):
+    ext_id = getattr(obj, 'with_extension', None)
+    if not ext_id or version == '2.0':
+        return
+
+    role = getattr(obj, "_extension_role", None)
+    ext_class = class_for_type(ext_id, version, "extensions", extension_type=role)
+    extensions = obj._inner.setdefault("extensions", {})
+    if ext_id not in extensions:
+        extensions[ext_id] = ext_class()
+    elif not isinstance(extensions[ext_id], ext_class):
+        raise InvalidValueError(
+            type(obj), "extensions", "Extension '{}' must use '{}' for this object".format(ext_id, role),
+        )
+
+
 def _custom_object_builder(cls, type, properties, version, base_class):
     prop_dict = _get_properties_dict(properties)
 
@@ -31,11 +48,7 @@ def _custom_object_builder(cls, type, properties, version, base_class):
         def __init__(self, **kwargs):
             base_class.__init__(self, **kwargs)
             _cls_init(cls, self, kwargs)
-            ext = getattr(self, 'with_extension', None)
-            if ext and version != '2.0':
-                if 'extensions' not in self._inner:
-                    self._inner['extensions'] = {}
-                self._inner['extensions'][ext] = class_for_type(ext, version, "extensions")()
+            _set_object_extension(self, version)
 
     _CustomObject.__name__ = cls.__name__
 
@@ -77,11 +90,7 @@ def _custom_observable_builder(cls, type, properties, version, base_class, id_co
         def __init__(self, **kwargs):
             base_class.__init__(self, **kwargs)
             _cls_init(cls, self, kwargs)
-            ext = getattr(self, 'with_extension', None)
-            if ext and version != '2.0':
-                if 'extensions' not in self._inner:
-                    self._inner['extensions'] = {}
-                self._inner['extensions'][ext] = class_for_type(ext, version, "extensions")()
+            _set_object_extension(self, version)
 
     _CustomObservable.__name__ = cls.__name__
 

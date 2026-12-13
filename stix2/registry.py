@@ -5,6 +5,7 @@ import re
 # Collects information on which classes implement which STIX types, for the
 # various STIX spec versions.
 STIX2_OBJ_MAPS = {}
+_UNSPECIFIED = object()
 
 
 def _stix_vid_to_version(stix_vid):
@@ -44,7 +45,7 @@ def _collect_stix2_mappings():
                 STIX2_OBJ_MAPS[ver]['markings'] = mod.OBJ_MAP_MARKING
 
 
-def class_for_type(stix_type, stix_version, category=None):
+def class_for_type(stix_type, stix_version, category=None, *, extension_type=_UNSPECIFIED):
     """
     Get the registered class which implements a particular STIX type for a
     particular STIX version.
@@ -58,6 +59,8 @@ def class_for_type(stix_type, stix_version, category=None):
         is used to mean two different things within the same STIX version.  So
         it's unlikely to be necessary.  Pass None to just search all the
         categories and return the first class found.
+    :param extension_type: Select a role in a hybrid STIX 2.1 extension
+        definition. An unqualified lookup returns the first registered class.
     :return: A registered python class which implements the given STIX type, or
         None if one is not found.
     """
@@ -77,4 +80,14 @@ def class_for_type(stix_type, stix_version, category=None):
                 cat_map["extensions"].get(stix_type)
             )
 
+    if isinstance(cls, dict):
+        if extension_type is _UNSPECIFIED:
+            return next(iter(cls.values()))
+        if extension_type not in cls:
+            raise ValueError(
+                "Extension '{}' requires an extension_type from: {}".format(
+                    stix_type, ", ".join(sorted(cls)),
+                ),
+            )
+        return cls[extension_type]
     return cls
