@@ -239,8 +239,8 @@ def iterpath(obj, path=None):
 
         elif isinstance(varobj, list):
 
-            for item in varobj:
-                index = '[{0}]'.format(varobj.index(item))
+            for pos, item in enumerate(varobj):
+                index = '[{0}]'.format(pos)
                 path.append(index)
 
                 yield (path, item)
