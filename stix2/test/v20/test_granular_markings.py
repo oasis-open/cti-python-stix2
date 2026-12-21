@@ -13,6 +13,15 @@ from .constants import MARKING_IDS
 MALWARE_KWARGS = MALWARE_KWARGS_CONST.copy()
 
 
+def test_mark_second_occurrence_of_equal_labels():
+    obj = Malware(**dict(MALWARE_KWARGS, labels=["example", "example"]))
+    after = markings.add_markings(obj, TLP_RED, ["labels.[1]"])
+    assert markings.is_marked(after, selectors=["labels.[1]"])
+    assert not markings.is_marked(after, selectors=["labels.[0]"])
+    with pytest.raises(InvalidSelectorError):
+        markings.add_markings(obj, TLP_RED, ["labels.[2]"])
+
+
 def test_add_marking_mark_one_selector_multiple_refs():
     before = Malware(
         **MALWARE_KWARGS
