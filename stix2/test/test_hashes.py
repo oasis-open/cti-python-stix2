@@ -63,3 +63,18 @@ def test_hash_check(hash_alg, hash_value):
 def test_hash_check_fail():
     for hash_alg in Hash:
         assert not check_hash(hash_alg, "x"*200)
+
+
+@pytest.mark.parametrize(
+    "invalid_md6",
+    [
+        "a" * 32 + "INVALID",
+        "a" * 40 + "INVALID",
+        "a" * 56 + "INVALID",
+        "a" * 64 + "INVALID",
+        "a" * 96 + "INVALID",
+        "a" * 33,
+    ],
+)
+def test_md6_rejects_trailing_garbage(invalid_md6):
+    assert not check_hash(Hash.MD6, invalid_md6)
